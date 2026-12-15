@@ -3,11 +3,12 @@ kind: OpenTelemetryCollector
 metadata:
   name: otlp
 spec:
-  autoscaler:
-    maxReplicas: 3
-    minReplicas: 1
-    targetCPUUtilization: 75
-    targetMemoryUtilization: 90
+  # autoscaler:
+  #   maxReplicas: 3
+  #   minReplicas: 1
+  #   targetCPUUtilization: 75
+  #   targetMemoryUtilization: 90
+  replicas: 1
   mode: deployment
   resources:
     limits:

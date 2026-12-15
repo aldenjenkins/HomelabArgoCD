@@ -36,3 +36,16 @@ spec:
     runAsGroup: 1000
     capabilities:                       # CRITICAL
       drop: ["ALL"]
+  livenessProbe:
+    tcpSocket:
+      port: 6379
+    initialDelaySeconds: 10
+    periodSeconds: 20
+    timeoutSeconds: 3
+    failureThreshold: 3
+  readinessProbe:
+    tcpSocket:
+      port: 6379
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3

@@ -73,6 +73,10 @@ spec:
         path: /
       pprof: {}
 
+    connectors:
+      forward/to_enrich: {}
+      forward/from_enrich: {}
+
     # Define processors to process received data.
     # See https://opentelemetry.io/docs/collector/configuration/#processors
     processors:
@@ -524,6 +528,92 @@ spec:
             endpoint: 0.0.0.0:4318
             # max_request_body_size: 41943040
 
+    # # Define the full service graph for the OpenTelemetry collector.
+    # service:
+    #   extensions:
+    #     - health_check
+    #     - file_storage
+    #     - pprof
+    #
+    #   pipelines:
+    #     logs/otlp/containers:
+    #       receivers:
+    #       - otlp
+    #       processors:
+    #       - memory_limiter
+    #       - filter/exclude_external
+    #       - filter/include_containers
+    #       - filter/not_istio
+    #       - groupbyattrs/containers
+    #       - k8s_attributes
+    #       - resource/add_cluster
+    #       - transform/containers_parse_json
+    #       - resource/remove_pod_name
+    #       - resource/remove_redundant_extracted
+    #       - transform/add_homelab_attributes
+    #       - transform/add_label_fields
+    #       # test removing this for loki ingester to not be overwhelmed
+    #       - transform/add_bloom_fields
+    #       - groupbyattrs/label_fields
+    #       # test adding this for loki ingester to not be overwhelmed
+    #       # - transform/remove_high_cardinality_resource_attrs
+    #       - batch
+    #       exporters:
+    #       - otlp_http/loki
+    #     logs/otlp/kubelet:
+    #       receivers:
+    #       - otlp
+    #       processors:
+    #       - memory_limiter
+    #       - filter/exclude_external
+    #       - filter/include_fluent_tag_host
+    #       - filter/include_kubelet
+    #       - filter/not_istio
+    #       - filter/exclude_kubelet_syslog
+    #       - filter/exclude_kubelet_hostname
+    #       - filter/exclude_kubelet_priority
+    #       - filter/exclude_kubelet_unit
+    #       - attributes/extract_systemd_source_fields
+    #       - attributes/remove_fluent_tag
+    #       - transform/add_journald_attributes
+    #       - groupbyattrs/systemd
+    #       - resource/add_cluster
+    #       - transform/remove_attributes
+    #       - transform/flatten
+    #       - transform/post_flatten
+    #       - batch
+    #       exporters:
+    #       - otlp_http/loki
+    #     logs/otlp/istio:
+    #       receivers:
+    #       - otlp
+    #       processors:
+    #       - memory_limiter
+    #       # 1. Filter to only process Istio logs sent via otel-als
+    #       - filter/istio_only
+    #       # add pod attributes from meshconfig's log labels to the resource.attributes for k8s_attrs to use
+    #       - groupbyattrs/istio_access_logs
+    #       # 2. Add k8s metadata
+    #       - k8s_attributes
+    #       - resource/add_cluster
+    #       # 3. Set level and category based on status code
+    #       - transform/set_istio_level_and_category
+    #       # 4. Group similar logs together
+    #       - groupbyattrs/label_fields
+    #       # 5. Batch before sending
+    #       - batch
+    #       exporters:
+    #       - otlp_http/loki
+    #
+    #     logs/otlp/external:
+    #       receivers:
+    #       - otlp
+    #       processors:
+    #       - memory_limiter
+    #       - filter/include_external  # Only process NAS/Desktop logs here
+    #       # - resource/add_cluster     # Optional: if you want to enforce cluster name
+    #       - batch
+    #       exporters: [otlp_http/loki]
     # Define the full service graph for the OpenTelemetry collector.
     service:
       extensions:
@@ -532,83 +622,84 @@ spec:
         - pprof
 
       pipelines:
+        # ---- stage 1: intake (selective filtering, same as before) ----
+        logs/otlp/containers_in:
+          receivers: [otlp]
+          processors:
+            - memory_limiter
+            - filter/exclude_external
+            - filter/include_containers
+            - filter/not_istio
+            - groupbyattrs/containers
+          exporters: [forward/to_enrich]
+
+        logs/otlp/istio_in:
+          receivers: [otlp]
+          processors:
+            - memory_limiter
+            - filter/istio_only
+            - groupbyattrs/istio_access_logs
+          exporters: [forward/to_enrich]
+
+        # ---- stage 2: the ONLY k8s_attributes instance ----
+        logs/enrich:
+          receivers: [forward/to_enrich]
+          processors:
+            - k8s_attributes
+            - resource/add_cluster
+          exporters: [forward/from_enrich]
+
+        # ---- stage 3: per-type processing (each re-selects its own records) ----
         logs/otlp/containers:
-          receivers:
-          - otlp
+          receivers: [forward/from_enrich]
           processors:
-          - memory_limiter
-          - filter/exclude_external
-          - filter/include_containers
-          - filter/not_istio
-          - groupbyattrs/containers
-          - k8s_attributes
-          - resource/add_cluster
-          - transform/containers_parse_json
-          - resource/remove_pod_name
-          - resource/remove_redundant_extracted
-          - transform/add_homelab_attributes
-          - transform/add_label_fields
-          # test removing this for loki ingester to not be overwhelmed
-          - transform/add_bloom_fields
-          - groupbyattrs/label_fields
-          # test adding this for loki ingester to not be overwhelmed
-          # - transform/remove_high_cardinality_resource_attrs
-          - batch
-          exporters:
-          - otlp_http/loki
-        logs/otlp/kubelet:
-          receivers:
-          - otlp
-          processors:
-          - memory_limiter
-          - filter/exclude_external
-          - filter/include_fluent_tag_host
-          - filter/include_kubelet
-          - filter/not_istio
-          - filter/exclude_kubelet_syslog
-          - filter/exclude_kubelet_hostname
-          - filter/exclude_kubelet_priority
-          - filter/exclude_kubelet_unit
-          - attributes/extract_systemd_source_fields
-          - attributes/remove_fluent_tag
-          - transform/add_journald_attributes
-          - groupbyattrs/systemd
-          - resource/add_cluster
-          - transform/remove_attributes
-          - transform/flatten
-          - transform/post_flatten
-          - batch
-          exporters:
-          - otlp_http/loki
+            - filter/not_istio
+            - transform/containers_parse_json
+            - resource/remove_pod_name
+            - resource/remove_redundant_extracted
+            - transform/add_homelab_attributes
+            - transform/add_label_fields
+            - transform/add_bloom_fields
+            - groupbyattrs/label_fields
+            - batch
+          exporters: [otlp_http/loki]
+
         logs/otlp/istio:
-          receivers:
-          - otlp
+          receivers: [forward/from_enrich]
           processors:
-          - memory_limiter
-          # 1. Filter to only process Istio logs sent via otel-als
-          - filter/istio_only
-          # add pod attributes from meshconfig's log labels to the resource.attributes for k8s_attrs to use
-          - groupbyattrs/istio_access_logs
-          # 2. Add k8s metadata
-          - k8s_attributes
-          - resource/add_cluster
-          # 3. Set level and category based on status code
-          - transform/set_istio_level_and_category
-          # 4. Group similar logs together
-          - groupbyattrs/label_fields
-          # 5. Batch before sending
-          - batch
-          exporters:
-          - otlp_http/loki
+            - filter/istio_only
+            - transform/set_istio_level_and_category
+            - groupbyattrs/label_fields
+            - batch
+          exporters: [otlp_http/loki]
+
+        # ---- unchanged: no k8s_attributes here ----
+        logs/otlp/kubelet:
+          receivers: [otlp]
+          processors:
+            - memory_limiter
+            - filter/exclude_external
+            - filter/include_fluent_tag_host
+            - filter/include_kubelet
+            - filter/not_istio
+            - filter/exclude_kubelet_syslog
+            - filter/exclude_kubelet_hostname
+            - filter/exclude_kubelet_priority
+            - filter/exclude_kubelet_unit
+            - attributes/extract_systemd_source_fields
+            - attributes/remove_fluent_tag
+            - transform/add_journald_attributes
+            - groupbyattrs/systemd
+            - resource/add_cluster
+            - transform/remove_attributes
+            - transform/flatten
+            - transform/post_flatten
+            - batch
+          exporters: [otlp_http/loki]
 
         logs/otlp/external:
-          receivers:
-          - otlp
-          processors:
-          - memory_limiter
-          - filter/include_external  # Only process NAS/Desktop logs here
-          # - resource/add_cluster     # Optional: if you want to enforce cluster name
-          - batch
+          receivers: [otlp]
+          processors: [memory_limiter, filter/include_external, batch]
           exporters: [otlp_http/loki]
 
       telemetry:

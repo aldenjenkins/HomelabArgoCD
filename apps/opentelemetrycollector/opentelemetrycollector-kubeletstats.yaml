@@ -9,7 +9,7 @@ spec:
   daemonSetUpdateStrategy:
     type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 100%
+      maxUnavailable: 25%
   image: otel/opentelemetry-collector-contrib:0.166.0
   imagePullPolicy: IfNotPresent
   resources:
@@ -428,76 +428,102 @@ spec:
                   regex: process_start_time_seconds
 
             # ========= node-exporter (replaces ServiceMonitor/node-exporter) =========
+            # - job_name: node-exporter
+            #   kubernetes_sd_configs:
+            #     - role: pod
+            #
+            #   relabel_configs:
+            #     # Match ServiceMonitor .spec.selector.matchLabels
+            #     - action: keep
+            #       regex: exporter
+            #       source_labels:
+            #         - __meta_kubernetes_pod_label_app_kubernetes_io_component
+            #     - action: keep
+            #       regex: node-exporter
+            #       source_labels:
+            #         - __meta_kubernetes_pod_label_app_kubernetes_io_name
+            #     - action: keep
+            #       regex: kube-prometheus
+            #       source_labels:
+            #         - __meta_kubernetes_pod_label_app_kubernetes_io_part_of
+            #     - action: keep
+            #       regex: node-exporter
+            #       source_labels:
+            #         - __meta_kubernetes_namespace
+            #
+            #     # **Only scrape the node-exporter pod on *this* node**
+            #     - action: keep
+            #       source_labels:
+            #         - __meta_kubernetes_pod_node_name
+            #       regex: ${env:K8S_NODE_NAME}
+            #
+            #     # Only scrape the "https" port on the node-exporter pod
+            #     - action: keep
+            #       regex: https
+            #       source_labels:
+            #         - __meta_kubernetes_pod_container_port_name
+            #
+            #     # Use HTTPS, like the ServiceMonitor
+            #     - action: replace
+            #       target_label: __scheme__
+            #       replacement: https
+            #
+            #     # Build podIP:port as the target address
+            #     - action: replace
+            #       source_labels:
+            #         - __meta_kubernetes_pod_ip
+            #         - __meta_kubernetes_pod_container_port_number
+            #       regex: (.*);(.*)
+            #       replacement: $1:$2
+            #       target_label: __address__
+            #
+            #     # Set cluster label (ServiceMonitor relabelings[0])
+            #     - action: replace
+            #       target_label: cluster
+            #       replacement: homelab-live
+            #
+            #     # Set instance label from node name (ServiceMonitor relabelings[1])
+            #     - action: replace
+            #       source_labels:
+            #         - __meta_kubernetes_pod_node_name
+            #       target_label: instance
+            #
+            #     # Match jobLabel: app.kubernetes.io/name → job="node-exporter"
+            #     - action: replace
+            #       target_label: job
+            #       replacement: node-exporter
+            #
+            #   bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+            #   scheme: https
+            #   tls_config:
+            #     insecure_skip_verify: true
+            #   scrape_interval: 15s
             - job_name: node-exporter
-              kubernetes_sd_configs:
-                - role: pod
-
-              relabel_configs:
-                # Match ServiceMonitor .spec.selector.matchLabels
-                - action: keep
-                  regex: exporter
-                  source_labels:
-                    - __meta_kubernetes_pod_label_app_kubernetes_io_component
-                - action: keep
-                  regex: node-exporter
-                  source_labels:
-                    - __meta_kubernetes_pod_label_app_kubernetes_io_name
-                - action: keep
-                  regex: kube-prometheus
-                  source_labels:
-                    - __meta_kubernetes_pod_label_app_kubernetes_io_part_of
-                - action: keep
-                  regex: node-exporter
-                  source_labels:
-                    - __meta_kubernetes_namespace
-
-                # **Only scrape the node-exporter pod on *this* node**
-                - action: keep
-                  source_labels:
-                    - __meta_kubernetes_pod_node_name
-                  regex: ${env:K8S_NODE_NAME}
-
-                # Only scrape the "https" port on the node-exporter pod
-                - action: keep
-                  regex: https
-                  source_labels:
-                    - __meta_kubernetes_pod_container_port_name
-
-                # Use HTTPS, like the ServiceMonitor
-                - action: replace
-                  target_label: __scheme__
-                  replacement: https
-
-                # Build podIP:port as the target address
-                - action: replace
-                  source_labels:
-                    - __meta_kubernetes_pod_ip
-                    - __meta_kubernetes_pod_container_port_number
-                  regex: (.*);(.*)
-                  replacement: $1:$2
-                  target_label: __address__
-
-                # Set cluster label (ServiceMonitor relabelings[0])
-                - action: replace
-                  target_label: cluster
-                  replacement: homelab-live
-
-                # Set instance label from node name (ServiceMonitor relabelings[1])
-                - action: replace
-                  source_labels:
-                    - __meta_kubernetes_pod_node_name
-                  target_label: instance
-
-                # Match jobLabel: app.kubernetes.io/name → job="node-exporter"
-                - action: replace
-                  target_label: job
-                  replacement: node-exporter
-
-              bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
               scheme: https
+              bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
               tls_config:
                 insecure_skip_verify: true
               scrape_interval: 15s
+              kubernetes_sd_configs:
+                - role: pod
+                  namespaces:
+                    names: [node-exporter]
+                  selectors:
+                    - role: pod
+                      field: spec.nodeName=${env:K8S_NODE_NAME}
+                      label: app.kubernetes.io/name=node-exporter,app.kubernetes.io/component=exporter,app.kubernetes.io/part-of=kube-prometheus
+              relabel_configs:
+                # one target per container port; only scrape the https one
+                - action: keep
+                  source_labels: [__meta_kubernetes_pod_container_port_name]
+                  regex: https
+                - action: replace
+                  target_label: cluster
+                  replacement: homelab-live
+                - action: replace
+                  source_labels: [__meta_kubernetes_pod_node_name]
+                  target_label: instance
+
 
     service:
       extensions:

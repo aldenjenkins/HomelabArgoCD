@@ -7,11 +7,12 @@ spec:
     feature-gates: connector.spanmetrics.includeCollectorInstanceID
   nodeSelector:
     kubernetes.io/hostname: worker-11
-  autoscaler:
-    maxReplicas: 3
-    minReplicas: 1
-    targetCPUUtilization: 75
-    targetMemoryUtilization: 90
+  replicas: 1
+  # autoscaler:
+  #   maxReplicas: 3
+  #   minReplicas: 1
+  #   targetCPUUtilization: 75
+  #   targetMemoryUtilization: 90
   mode: deployment
   image: otel/opentelemetry-collector-contrib:0.166.0
   imagePullPolicy: IfNotPresent
