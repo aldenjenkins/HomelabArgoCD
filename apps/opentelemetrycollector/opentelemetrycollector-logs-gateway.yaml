@@ -89,12 +89,9 @@ spec:
 
       # 2. NEW: Block external logs from entering the K8s pipelines
       filter/exclude_external:
-        logs:
-          exclude:
-            match_type: strict
-            resource_attributes:
-              - key: homelab.source
-                value: "external"
+        error_mode: ignore
+        log_conditions:
+          - 'resource.attributes["homelab.source"] == "external"'
 
       # Use the in-built `batch` processor to batch up data before writing it for export.
       batch:
@@ -115,96 +112,57 @@ spec:
           - action: delete
             key: fluent.tag
       filter/exclude_kubelet:
-        logs:
-          exclude:
-            match_type: strict
-            record_attributes:
-              - key: _SYSTEMD_UNIT
-                value: kubelet.service
+        error_mode: ignore
+        log_conditions:
+          - 'log.attributes["_SYSTEMD_UNIT"] == "kubelet.service"'
       filter/exclude_kubelet_hostname:
-        logs:
-          exclude:
-            match_type: regexp
-            record_attributes:
-              - key: _HOSTNAME
-                value: $^
+        error_mode: ignore
+        log_conditions:
+          - 'log.attributes["_HOSTNAME"] == ""'
       filter/exclude_kubelet_priority:
-        logs:
-          exclude:
-            match_type: regexp
-            record_attributes:
-              - key: SYSLOG_FACILITY
-                value: $^
+        error_mode: ignore
+        log_conditions:
+          - 'log.attributes["SYSLOG_FACILITY"] == ""'
       filter/exclude_kubelet_syslog:
-        logs:
-          exclude:
-            match_type: regexp
-            record_attributes:
-              - key: SYSLOG_FACILITY
-                value: $^
+        error_mode: ignore
+        log_conditions:
+          - 'log.attributes["SYSLOG_FACILITY"] == ""'
       filter/exclude_kubelet_unit:
-        logs:
-          exclude:
-            match_type: regexp
-            record_attributes:
-              - key: _SYSTEMD_UNIT
-                value: $^
+        error_mode: ignore
+        log_conditions:
+          - 'log.attributes["_SYSTEMD_UNIT"] == ""'
       filter/exclude_systemd_hostname:
-        logs:
-          exclude:
-            match_type: regexp
-            record_attributes:
-              - key: _HOSTNAME
-                value: $^
+        error_mode: ignore
+        log_conditions:
+          - 'log.attributes["_HOSTNAME"] == ""'
       filter/exclude_systemd_priority:
-        logs:
-          exclude:
-            match_type: regexp
-            record_attributes:
-              - key: PRIORITY
-                value: $^
+        error_mode: ignore
+        log_conditions:
+          - 'log.attributes["PRIORITY"] == ""'
       filter/exclude_systemd_syslog:
-        logs:
-          exclude:
-            match_type: regexp
-            record_attributes:
-              - key: SYSLOG_FACILITY
-                value: $^
+        error_mode: ignore
+        log_conditions:
+          - 'log.attributes["SYSLOG_FACILITY"] == ""'
       filter/exclude_systemd_unit:
-        logs:
-          exclude:
-            match_type: regexp
-            record_attributes:
-              - key: _SYSTEMD_UNIT
-                value: $^
+        error_mode: ignore
+        log_conditions:
+          - 'log.attributes["_SYSTEMD_UNIT"] == ""'
       filter/include_containers:
-        logs:
-          include:
-            match_type: regexp
-            record_attributes:
-              - key: k8s.container.name
-                value: .+
+        error_mode: ignore
+        log_conditions:
+          - 'not IsMatch(log.attributes["k8s.container.name"], ".+")'
       filter/include_fluent_tag_host:
-        logs:
-          include:
-            match_type: regexp
-            record_attributes:
-              - key: fluent.tag
-                value: host\..+
+        error_mode: ignore
+        log_conditions:
+          - 'not IsMatch(log.attributes["fluent.tag"], "host\\..+")'
       filter/include_kubelet:
-        logs:
-          include:
-            match_type: strict
-            record_attributes:
-              - key: _SYSTEMD_UNIT
-                value: kubelet.service
+        error_mode: ignore
+        log_conditions:
+          - 'log.attributes["_SYSTEMD_UNIT"] != "kubelet.service"'
       filter/include_systemd:
-        logs:
-          include:
-            match_type: regexp
-            record_attributes:
-              - key: _SYSTEMD_UNIT
-                value: .+
+        error_mode: ignore
+        log_conditions:
+          - 'not IsMatch(log.attributes["_SYSTEMD_UNIT"], ".+")'
       groupbyattrs/containers:
         keys:
           - k8s.container.id
@@ -475,21 +433,15 @@ spec:
 
       # Filter to select only Istio access logs for the istio pipeline.
       filter/istio_only:
-        logs:
-          include:
-            match_type: regexp
-            record_attributes:
-              - key: http.direction
-                value: .+
+        error_mode: ignore
+        log_conditions:
+          - 'not IsMatch(log.attributes["http.direction"], ".+")'
 
       # Filter to exclude Istio logs from the general container pipeline.
       filter/not_istio:
-        logs:
-          exclude:
-            match_type: regexp
-            record_attributes:
-              - key: http.direction
-                value: .+
+        error_mode: ignore
+        log_conditions:
+          - 'IsMatch(log.attributes["http.direction"], ".+")'
 
       # This transform sets level and category based on attributes
       transform/set_istio_level_and_category:
