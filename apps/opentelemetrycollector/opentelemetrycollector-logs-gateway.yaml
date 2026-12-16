@@ -83,12 +83,9 @@ spec:
 
       # 1. NEW: Allow logs tagged as external
       filter/include_external:
-        logs:
-          include:
-            match_type: strict
-            resource_attributes:
-              - key: homelab.source
-                value: "external"
+        error_mode: ignore
+        log_conditions:
+          - 'resource.attributes["homelab.source"] != "external"'
 
       # 2. NEW: Block external logs from entering the K8s pipelines
       filter/exclude_external:

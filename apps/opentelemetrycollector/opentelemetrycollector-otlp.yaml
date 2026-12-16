@@ -97,13 +97,9 @@ spec:
         send_batch_size: 1000
         send_batch_max_size: 2000
       filter/keda_metrics:
-        metrics:
-          include:
-            match_type: regexp
-            metric_names:
-              - keda_.+
-              - http.server.duration
-              - http.server.request.duration
+        error_mode: ignore
+        metric_conditions:
+          - 'not IsMatch(metric.name, "keda_.+|http.server.duration|http.server.request.duration")'
 
       # cardinality:
       #   aggregation_keys:
